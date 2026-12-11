@@ -42,18 +42,20 @@ const CATEGORIES = [
 
 // RSS feeds per section. Feeds are RSS 2.0 (<item>) unless listed under atom.
 const SECTION_FEEDS = {
-  national: ["https://www.mosaiquefm.net/fr/rss", "https://lapresse.tn/feed/", "https://www.leconomistemaghrebin.com/feed/"],
-  international: ["https://www.france24.com/fr/rss", "https://www.rfi.fr/fr/monde/rss"],
-  sport: ["https://www.france24.com/fr/sports/rss", "https://www.rfi.fr/fr/sports/rss"],
-  culture: ["https://www.france24.com/fr/culture/rss", "https://www.rfi.fr/fr/culture/rss"],
-  regions: ["https://www.mosaiquefm.net/fr/rss", "https://lapresse.tn/feed/"],
+  // France 24, RFI, La Presse and Tunisie Numérique answer the server with 403, so they are not used.
+  // The feeds below were checked from the VPS on 2026-12-11 (HTTP 200).
+  national: ["https://www.mosaiquefm.net/fr/rss", "https://www.leconomistemaghrebin.com/feed/", "https://www.lemonde.fr/tunisie/rss_full.xml"],
+  international: ["https://www.lemonde.fr/international/rss_full.xml"],
+  sport: ["https://www.lemonde.fr/sport/rss_full.xml"],
+  culture: ["https://www.lemonde.fr/culture/rss_full.xml"],
+  regions: ["https://www.mosaiquefm.net/fr/rss", "https://www.lemonde.fr/tunisie/rss_full.xml"],
   tech: [
     "https://techcrunch.com/feed/",
     "https://www.theverge.com/rss/index.xml",
     "https://feeds.arstechnica.com/arstechnica/index",
     "https://www.wired.com/feed/rss",
   ],
-  divers: ["https://www.mosaiquefm.net/fr/rss", "https://www.france24.com/fr/rss"],
+  divers: ["https://www.mosaiquefm.net/fr/rss", "https://www.lemonde.fr/international/rss_full.xml"],
 };
 const SECTION_ATOM_FEEDS = {
   tech: ["https://www.cnet.com/rss/tech/", "https://www.cnet.com/rss/home/"],
@@ -192,7 +194,9 @@ function parseAtomItems(xml, sourceName) {
 
 // Section with the fewest of the last 14 French articles (ties: site order),
 // so the home page keeps a balanced mix like a real newsroom.
-function pickSection() {
+// Every section, least covered first. main() walks this list so one section with
+// no usable news (blocked or empty feeds) can never stop the daily article.
+function rankSections() {
   const counts = new Map(CATEGORIES.map((c) => [c.fr, 0]));
   if (fs.existsSync(CONTENT_FR)) {
     const files = fs
@@ -213,7 +217,7 @@ function pickSection() {
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
   }
-  return [...CATEGORIES].sort((a, b) => counts.get(a.fr) - counts.get(b.fr))[0];
+  return [...CATEGORIES].sort((a, b) => counts.get(a.fr) - counts.get(b.fr));
 }
 
 async function fetchRecentNews(section) {
@@ -498,10 +502,20 @@ async function main() {
   const existingSlugs = readExistingSlugs();
   const existingTitles = readExistingTitles();
 
-  const section = pickSection();
+  let section;
+  let newsItems;
+  for (const candidate of rankSections()) {
+    console.log(`Section candidate: ${candidate.fr}. Fetching recent news...`);
+    try {
+      newsItems = await fetchRecentNews(candidate);
+      section = candidate;
+      break;
+    } catch (err) {
+      console.error(`No usable news for ${candidate.fr} (${err.message}). Trying the next section.`);
+    }
+  }
+  if (!section) throw new Error("No recent, not-yet-covered news found in any section");
   console.log(`Section of the day: ${section.fr}`);
-  console.log("Fetching recent news for this section...");
-  const newsItems = await fetchRecentNews(section);
   console.log(`Found ${newsItems.length} recent not-yet-covered items.`);
 
   console.log("Picking a news angle...");
