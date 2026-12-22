@@ -50,7 +50,7 @@ const SECTION_FEEDS = {
   culture: ["https://www.lemonde.fr/culture/rss_full.xml"],
   regions: ["https://www.mosaiquefm.net/fr/rss", "https://www.lemonde.fr/tunisie/rss_full.xml"],
   tech: [
-    "https://techcrunch.com/feed/",
+    "https://www.engadget.com/rss.xml",
     "https://www.theverge.com/rss/index.xml",
     "https://feeds.arstechnica.com/arstechnica/index",
     "https://www.wired.com/feed/rss",
@@ -335,6 +335,11 @@ async function writeArticle({ locale, newsItem, projectLinks, todayISO, section 
   const sourceLinkMd = `[${newsItem.source}](${newsItem.link})`;
   const withProjects = section.slug === "tech" && projectLinks.length >= 2;
   const fr = locale === "fr";
+  // Without the real date the model guesses the month from "lundi 21".
+  const sourceDate = (newsItem.pubDate && !isNaN(newsItem.pubDate) ? newsItem.pubDate : new Date(todayISO)).toLocaleDateString(
+    fr ? "fr-FR" : "en-GB",
+    { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Tunis" }
+  );
 
   const projectBlock = !withProjects
     ? ""
@@ -363,6 +368,7 @@ Actualité réelle sur laquelle baser l'article :
 - Titre original : ${newsItem.title}
 - Résumé original : ${newsItem.description}
 - Source : ${newsItem.source}
+- Date de publication de la source : ${sourceDate}. Si tu cites une date, déduis le mois et l'année de celle-ci uniquement.
 
 Mentionne la source une fois dans l'article avec ce lien markdown exact, inséré naturellement (par
 exemple "selon ${sourceLinkMd}" ou "rapporté par ${sourceLinkMd}") : ${sourceLinkMd}
@@ -392,6 +398,7 @@ Real news story this article is based on:
 - Original title: ${newsItem.title}
 - Original summary: ${newsItem.description}
 - Source: ${newsItem.source}
+- Source publication date: ${sourceDate}. If you mention a date, take the month and year from this one only.
 
 Mention the source once in the article with this exact markdown link, inserted naturally (e.g. "according
 to ${sourceLinkMd}" or "reported by ${sourceLinkMd}") : ${sourceLinkMd}
